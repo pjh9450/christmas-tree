@@ -15,6 +15,7 @@ h1{margin:0;font-size:clamp(1.2rem,4vw,1.8rem)}main{display:grid;grid-template-c
 #scene{width:100%;aspect-ratio:1;display:grid;place-items:center;overflow:hidden;background:#050c17;border:1px solid #33485c;border-radius:16px;touch-action:manipulation}
 #scene img,#scene canvas{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;display:block;cursor:crosshair;user-select:none}
 #status{min-height:1.5rem;margin:6px 2px;color:#d7e1ef;font-size:.9rem}
+.keyboard-hint{display:none;color:#aebbd0;text-align:center;font-size:.75rem}
 #controls{display:flex;min-width:0;flex-direction:column}
 .controls-left,.controls-right{display:contents}
 .rotation-panel{order:1}
@@ -53,7 +54,7 @@ input[type=file],audio{width:100%;min-width:0}
 input[type=file]::file-selector-button{min-height:44px}
 #swatch{width:13px;height:13px;border-radius:50%;display:inline-block;margin-right:6px;border:1px solid #fff7}
 .color-choice::before{content:"";width:9px;height:9px;display:inline-block;margin-right:5px;border-radius:50%;background:var(--sample)}
-body.viewing header,body.viewing #controls,body.viewing #status{display:none}
+body.viewing header,body.viewing #controls,body.viewing #status,body.viewing .keyboard-hint{display:none}
 body.viewing main{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;min-height:100vh;min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:0}
 body.viewing #stage{grid-column:auto;position:relative;top:auto;width:100%;max-width:100vh;max-width:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewing #scene canvas{cursor:default}
@@ -89,6 +90,7 @@ body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewin
   [aria-labelledby="topper-title"] button{padding-inline:4px;font-size:.92rem}
   #scene{width:min(100%,calc(100vh - 144px));width:min(100%,calc(100dvh - 144px));margin-inline:auto}
   #status{text-align:center}
+  .keyboard-hint{display:block}
   body.viewing #scene{width:100%}
 }
 @media (pointer:coarse){
@@ -166,6 +168,8 @@ const skyNames = {Background:'배경',Aurora:'오로라'};
 const modeHint = {place:'트리의 가지를 눌러 장식을 다세요.',resize:'크기를 고른 뒤 바꿀 장식을 누르세요.',remove:'트리에서 제거할 장식을 누르세요.'};
 let state, frameAngle, previousFrame, musicUrl, editor;
 let commands = Promise.resolve();
+let shortcutRange, recorder, exporting = false;
+const heldTurns = new Set();
 
 function koreanLabel(text) {
   const small = document.createElement('small');
@@ -248,12 +252,22 @@ function init(options) {
     makeRange(section, ['Brightness','밝기'], 'sky'+name, options.skyLimits[name],
       {action:'sky', name, field:'brightness'});
   }
+  get('color').title = 'C · 색상 변경';
+  get('spin').title = 'Space · 회전/멈춤';
+  get('finish').title = 'Tab · 감상/편집';
+  get('controls').querySelector('[data-action="undo"]').title = 'Z · 마지막 장식 제거';
+  const shortcuts = document.createElement('small');
+  shortcuts.textContent = '1–5 장식 · C 색상 · + / − 크기·설정 · Space 회전 · Tab 감상 · S PNG · R 녹화 · G GIF';
+  shortcuts.className = 'keyboard-hint';
+  get('status').after(shortcuts);
 }
 
 function show(next, message = '') {
+  const initial = !state;
   const wasViewing = state && document.body.classList.contains('viewing');
   state = next;
   document.body.classList.toggle('viewing', next.viewing);
+  if (initial && desktopLayout.matches) scene.focus({preventScroll:true});
   if (next.viewing && !wasViewing) scene.focus({preventScroll:true});
   if (!next.viewing && wasViewing) get('finish').focus({preventScroll:true});
   for (const key of ['shape','mode','folio','topper']) {
@@ -351,21 +365,79 @@ scene.addEventListener('click', event => {
   send('tap', {x:Math.floor((event.clientX-bounds.left)*1080/bounds.width),
                y:Math.floor((event.clientY-bounds.top)*1080/bounds.height), angle:frameAngle});
 });
-scene.addEventListener('keydown', event => {
-  if (state?.viewing && ['Enter',' ','Escape'].includes(event.key)) {
+function sendRange(input) {
+  const d = input.dataset;
+  send(d.action, {[d.field || 'value']:Number(input.value), ...(d.name ? {name:d.name} : {})});
+}
+
+document.addEventListener('keydown', event => {
+  if (!state || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  const target=event.target;
+  const range=target.matches?.('input[type="range"]');
+  const control=target.closest?.('button,summary,input,select,textarea,a,audio,[contenteditable]');
+  const key=event.key.toLowerCase();
+  if (key==='tab' && !event.shiftKey && (state.viewing || !control || !control.matches(':focus-visible'))) {
     event.preventDefault();
-    send('view');
+    if (!event.repeat) send('view');
+    return;
+  }
+  if (state.viewing && ['escape','enter',' '].includes(key)) {
+    event.preventDefault();
+    if (!event.repeat) send('view');
+    return;
+  }
+  if (key==='+' || key==='=' || key==='-') {
+    if (state.viewing || (control && !range && target.matches?.('input,textarea,select,[contenteditable]'))) return;
+    const input=range ? target : shortcutRange || get('size');
+    event.preventDefault();
+    const direction=key==='-' ? -1 : 1;
+    input.value=clamp(Number(input.value)+direction*Number(input.step),Number(input.min),Number(input.max));
+    sendRange(input);
+    return;
+  }
+  if (control && (!range || key.startsWith('arrow'))) {
+    if (target.matches?.('input,textarea,select,audio,[contenteditable]') ||
+        ([' ','enter','tab'].includes(key) && control.matches(':focus-visible'))) return;
+  }
+  if (key==='arrowleft' || key==='arrowright') {
+    event.preventDefault();
+    if (editor) heldTurns.add(key);
+    else send('turn',{value:key==='arrowleft' ? -1 : 1});
+    return;
+  }
+  if (event.repeat) return;
+  const actions={c:'color',z:'undo',' ':'spin'};
+  if (key==='s') {
+    event.preventDefault();
+    saveScreenshot();
+  } else if (key==='r' && editor) {
+    event.preventDefault();
+    toggleRecording();
+  } else if (key==='g' && editor) {
+    event.preventDefault();
+    exportGif();
+  } else if (!state.viewing && /^[1-5]$/.test(key)) {
+    event.preventDefault();
+    send('shape',{value:Number(key)-1});
+  } else if (!state.viewing && Object.hasOwn(actions,key)) {
+    event.preventDefault();
+    send(actions[key]);
   }
 });
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && state?.viewing && event.target !== scene) send('view');
+document.addEventListener('keyup', event => heldTurns.delete(event.key.toLowerCase()));
+window.addEventListener('blur', () => heldTurns.clear());
+get('controls').addEventListener('focusin', event => {
+  if (event.target.type==='range') shortcutRange=event.target;
 });
 get('controls').addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button || !state) return;
   const d = button.dataset;
   if (d.shape !== undefined) send('shape', {value:Number(d.shape)});
-  else if (d.mode) send('mode', {value:d.mode});
+  else if (d.mode) {
+    if (d.mode==='resize') shortcutRange=get('size');
+    send('mode', {value:d.mode});
+  }
   else if (d.foliage) send('foliage', {value:d.foliage});
   else if (d.topper) send('topper', {value:d.topper});
   else if (d.action) send(d.action, d.value ? {value:Number(d.value)} : {});
@@ -376,7 +448,7 @@ get('controls').addEventListener('input', event => {
 get('controls').addEventListener('change', event => {
   const input = event.target, d = input.dataset;
   if (!d.action) return;
-  send(d.action, {[d.field || 'value']:Number(input.value), ...(d.name ? {name:d.name} : {})});
+  sendRange(input);
 });
 get('music').addEventListener('change', async event => {
   const file = event.target.files[0];
@@ -387,6 +459,185 @@ get('music').addEventListener('change', async event => {
   audio.src = musicUrl;
   await audio.play().catch(() => {});
 });
+
+function download(blob, name) {
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=name;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+
+function saveScreenshot() {
+  const image=scene.querySelector('canvas, img');
+  if (!image) return;
+  const canvas=image instanceof HTMLCanvasElement ? image : document.createElement('canvas');
+  if (canvas!==image) {
+    canvas.width=image.naturalWidth;
+    canvas.height=image.naturalHeight;
+    canvas.getContext('2d').drawImage(image,0,0);
+  }
+  canvas.toBlob(blob => { if (blob) download(blob,'christmas-tree.png'); },'image/png');
+}
+
+function toggleRecording() {
+  if (recorder?.state==='recording') {
+    recorder.stop();
+    return;
+  }
+  if (!window.MediaRecorder || !editor.canvas.captureStream) {
+    status.textContent='이 브라우저에서는 녹화를 지원하지 않습니다.';
+    return;
+  }
+  const stream=editor.canvas.captureStream(30);
+  try {
+    const formats=['video/mp4','video/webm;codecs=vp9','video/webm'];
+    const mimeType=formats.find(type=>MediaRecorder.isTypeSupported(type));
+    const recording=new MediaRecorder(stream,mimeType ? {mimeType} : {});
+    const chunks=[];
+    recording.ondataavailable=event=>{if (event.data.size) chunks.push(event.data);};
+    recording.onstop=()=>{
+      stream.getTracks().forEach(track=>track.stop());
+      if (!chunks.length) return;
+      const type=recording.mimeType || chunks[0].type;
+      download(new Blob(chunks,{type}),'christmas-tree.'+(type.includes('mp4') ? 'mp4' : 'webm'));
+      status.textContent='녹화 파일을 저장했습니다.';
+    };
+    recording.start(1000);
+    recorder=recording;
+    status.textContent='녹화 중입니다. R을 다시 눌러 저장하세요.';
+  } catch {
+    stream.getTracks().forEach(track=>track.stop());
+    status.textContent='녹화를 시작할 수 없습니다.';
+  }
+}
+
+function gifLzw(indices) {
+  const blocks=[], bytes=[];
+  let pending=0, bits=0, width=9, next=258;
+  const dictionary=new Map();
+  const write=code=>{
+    pending |= code<<bits;
+    bits+=width;
+    while (bits>=8) {
+      bytes.push(pending&255);
+      pending>>>=8;
+      bits-=8;
+    }
+  };
+  write(256);
+  let prefix=indices[0];
+  for (let i=1;i<indices.length;i++) {
+    const symbol=indices[i];
+    const key=prefix*256+symbol;
+    const match=dictionary.get(key);
+    if (match!==undefined) {prefix=match;continue;}
+    write(prefix);
+    if (next===4096) {
+      write(256);
+      dictionary.clear();
+      next=258;
+      width=9;
+    } else {
+      if (next===1<<width) width++;
+      dictionary.set(key,next++);
+    }
+    prefix=symbol;
+  }
+  write(prefix);
+  if (next===1<<width && width<12) width++;
+  write(257);
+  if (bits) bytes.push(pending&255);
+  for (let i=0;i<bytes.length;i+=255) {
+    const block=bytes.slice(i,i+255);
+    blocks.push(Uint8Array.of(block.length,...block));
+  }
+  blocks.push(Uint8Array.of(0));
+  return blocks;
+}
+
+function gifPalette() {
+  const colors=[];
+  const levels=[0,17,39,78,145,255];
+  for (const r of levels) for (const g of levels) for (const b of levels) colors.push([r,g,b]);
+  for (let i=0;i<40;i++) {
+    const gray=Math.round(i*255/39);
+    colors.push([gray,gray,gray]);
+  }
+  const cache=new Int16Array(32768).fill(-1);
+  return {
+    table:Uint8Array.from(colors.flat()),
+    index(pixels) {
+      const indexed=new Uint8Array(pixels.length/4);
+      for (let i=0,j=0;i<pixels.length;i+=4,j++) {
+        const r=pixels[i]>>3, g=pixels[i+1]>>3, b=pixels[i+2]>>3;
+        const key=(r<<10)|(g<<5)|b;
+        if (cache[key]===-1) {
+          let best=Infinity;
+          for (let k=0;k<colors.length;k++) {
+            const [cr,cg,cb]=colors[k];
+            const error=(r*255/31-cr)**2+1.4*(g*255/31-cg)**2+(b*255/31-cb)**2;
+            if (error<best) {best=error;cache[key]=k;}
+          }
+        }
+        indexed[j]=cache[key];
+      }
+      return indexed;
+    },
+  };
+}
+
+async function exportGif() {
+  if (exporting) return;
+  exporting=true;
+  status.textContent='GIF를 만드는 중입니다.';
+  try {
+    const copy=new LocalTreeEditor(document.createElement('div'),editor.topper);
+    copy.desktop={matches:true};
+    copy.state=JSON.parse(JSON.stringify(editor.state));
+    copy.ornaments=JSON.parse(JSON.stringify(editor.ornaments));
+    copy.needleColors();
+    const direction=copy.state.direction, topperMode=copy.state.topper;
+    const start=editor.angle, topperStart=editor.topperAngle;
+    copy.topperAxis=editor.topperAxis;
+    copy.state.rotating=false;
+    copy.state.topper='stop';
+    const duration=20*100/copy.state.speed;
+    const count=Math.min(240,Math.round(duration*10));
+    const delay=Math.round(duration*100/count);
+    const canvas=document.createElement('canvas');
+    const side=360;
+    canvas.width=canvas.height=side;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const le=value=>[value&255,value>>8];
+    const palette=gifPalette();
+    const parts=[
+      new TextEncoder().encode('GIF89a'),
+      Uint8Array.of(...le(side),...le(side),247,0,0),
+      palette.table,
+      Uint8Array.of(33,255,11,78,69,84,83,67,65,80,69,50,46,48,3,1,0,0,0),
+    ];
+    for (let i=0;i<count;i++) {
+      const angle=TAU*i/count;
+      copy.angle=(start+direction*angle+TAU)%TAU;
+      copy.topperAngle=(topperStart+(topperMode==='stop' ? 0 : angle))%TAU;
+      copy.render(i*delay*10,720);
+      ctx.drawImage(copy.canvas,0,0,side,side);
+      parts.push(Uint8Array.of(33,249,4,4,...le(delay),0,0),
+        Uint8Array.of(44,0,0,0,0,...le(side),...le(side),0,8),
+        ...gifLzw(palette.index(ctx.getImageData(0,0,side,side).data)));
+      if (i%3===2) await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    parts.push(Uint8Array.of(59));
+    download(new Blob(parts,{type:'image/gif'}),'christmas-tree.gif');
+    status.textContent='GIF를 저장했습니다.';
+  } catch {
+    status.textContent='GIF를 만들 수 없습니다.';
+  } finally {
+    exporting=false;
+  }
+}
 
 const localPalettes = {"foliage":{"Green":[39,91,63],"White":[243,244,245],"Blue":[48,112,192],"Red":[165,49,63],"Pink":[183,93,137],"Purple":[119,79,163],"Gold":[170,127,51],"Mint":[75,157,126]},"sky":{"Background":[["Midnight",[[3,8,18],[12,24,39]]],["Indigo",[[8,5,24],[25,23,65]]],["Plum",[[16,5,22],[49,18,53]]],["Teal",[[3,13,17],[12,43,47]]],["Ruby",[[23,4,12],[76,20,38]]],["Amber",[[25,12,4],[76,42,14]]],["Gold",[[25,19,5],[73,62,18]]],["Fern",[[5,20,11],[22,66,34]]],["Sapphire",[[5,13,27],[22,43,84]]],["Violet",[[17,6,30],[55,26,80]]],["Peach",[[29,18,22],[90,55,49]]],["Butter",[[29,25,18],[86,77,49]]],["Mint",[[15,27,25],[50,83,72]]],["Powder Blue",[[16,25,36],[50,72,98]]],["Lavender",[[26,21,37],[76,59,98]]],["Blush",[[32,19,29],[91,51,75]]]],"Aurora":[["Original",[[2,20,18],[4,10,21],[9,4,16]]],["Emerald",[[2,28,14],[4,20,22],[9,13,15]]],["Rose",[[28,7,18],[24,8,25],[12,6,22]]],["Gold",[[28,20,4],[23,14,6],[16,8,10]]],["Scarlet",[[40,5,9],[25,6,15],[16,5,16]]],["Tangerine",[[42,17,3],[30,9,4],[19,7,10]]],["Lime",[[25,39,5],[10,28,9],[6,17,13]]],["Cyan",[[4,36,40],[6,23,33],[11,16,28]]],["Cobalt",[[7,18,44],[11,11,35],[18,10,26]]],["Violet",[[26,9,41],[21,8,31],[26,10,24]]],["Rainbow",[[45,19,5],[7,36,18],[26,12,43]]],["Cotton Candy",[[39,24,35],[18,31,44],[30,24,40]]],["Peach Cream",[[43,29,22],[39,33,21],[28,19,25]]],["Pastel Mint",[[23,43,34],[21,34,41],[26,29,39]]],["Pastel Rainbow",[[45,30,26],[26,43,32],[34,26,44]]]]},"ornament":[[190,155,99],[158,177,194],[224,213,192],[208,151,164],[139,190,169]],"defaults":[[190,155,99],[235,248,255],[226,238,245],[218,183,118],[255,237,195]]};
 
@@ -971,14 +1222,18 @@ class LocalTreeEditor {
     this.hits.push({...p,y:p.y+(item.shape===2 ? 2*r : r),item,radius:Math.max(7,r*1.65)});
   }
 
-  render(now) {
+  render(now, resolution) {
     const desktop=this.desktop.matches;
-    this.setResolution(desktop ? 1080 : 720);
+    this.setResolution(resolution || (desktop ? 1080 : 720));
     const s=this.state, ctx=this.ctx;
-    const dt=this.lastTime===null ? 0 : clamp((now-this.lastTime)/1000,0,.05);
+    const dt=this.lastTime===null ? 0 : clamp((now-this.lastTime)/1000,0,resolution ? .5 : .05);
     this.lastTime=now;
     const step=dt*TAU/20*s.speed/100;
     if (s.rotating && (s.viewing || s.mode==='place')) this.angle=(this.angle+step*s.direction+TAU)%TAU;
+    if (this===editor) {
+      const manual=Number(heldTurns.has('arrowright'))-Number(heldTurns.has('arrowleft'));
+      if (manual) this.angle=(this.angle+dt*manual*1.3+TAU)%TAU;
+    }
     if (s.topper!=='stop') this.topperAngle=(this.topperAngle+step)%TAU;
     if (!this.backdrop) this.makeBackdrop();
     ctx.drawImage(this.backdrop,0,0);
