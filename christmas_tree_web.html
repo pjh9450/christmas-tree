@@ -65,6 +65,8 @@ input[type=file],audio{width:100%;min-width:0}
 input[type=file]::file-selector-button{min-height:44px}
 #swatch{width:13px;height:13px;border-radius:50%;display:inline-block;margin-right:6px;border:1px solid #fff7}
 .color-choice::before{content:"";width:9px;height:9px;display:inline-block;margin-right:5px;border-radius:50%;background:var(--sample)}
+.ornament-palette{margin-top:2px;padding:8px;border:1px solid #34485d;border-radius:8px;background:#0d1825}
+.ornament-palette[hidden],#ornament-palette [hidden]{display:none}
 body.viewing header,body.viewing #controls,body.viewing #status,body.viewing .keyboard-hint{display:none}
 body.viewing main{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;min-height:100vh;min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:0}
 body.viewing #stage{grid-column:auto;position:relative;top:auto;width:100%;max-width:100vh;max-width:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
@@ -126,7 +128,8 @@ body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewin
     <details open><summary><span>Ornaments <small class="ko">장식 꾸미기</small></span></summary><div class="group">
       <section class="control-section" aria-labelledby="shape-title">
         <h2 id="shape-title">Shape &amp; color <small class="ko">장식 종류와 색상</small></h2>
-        <div id="shapes" class="row three"><button id="color" data-action="color"><span id="swatch" aria-hidden="true"></span>Color<small class="ko">색상 변경</small></button></div>
+        <div id="shapes" class="row three"><button id="color" data-action="palette" aria-controls="ornament-palette" aria-expanded="false"><span id="swatch" aria-hidden="true"></span>Color<small class="ko">색상 변경</small></button></div>
+        <div id="ornament-palette" class="ornament-palette row" role="group" aria-label="Ornament colors / 장식 색상" hidden></div>
       </section>
       <section class="control-section" aria-labelledby="edit-title">
         <h2 id="edit-title">Edit ornaments <small class="ko">장식 편집</small></h2>
@@ -168,6 +171,10 @@ const desktopLayout = matchMedia('(min-width:1100px) and (min-height:541px)');
 const scene = get('scene'), status = get('status');
 const names = ['방울','눈꽃 결정','눈사람','전구','줄전구'];
 const englishShapes = ['Ball','Crystal','Snowman','Light','String lights'];
+const ornamentColorNames=[
+  ['Gold','골드'],['Silver','실버'],['Ivory','아이보리'],['Rose','로즈'],['Mint','민트'],
+  ['Purple','퍼플'],['Blue','블루'],
+];
 const foliageNames = {Green:'그린',White:'화이트',Blue:'블루',Red:'레드',Pink:'핑크',Purple:'퍼플',Gold:'골드',Mint:'민트'};
 const paletteNames = {...foliageNames,
   Midnight:'미드나이트',Indigo:'인디고',Plum:'플럼',Teal:'틸',Ruby:'루비',Amber:'앰버',Fern:'펀',
@@ -243,6 +250,15 @@ function init(options) {
   initPanels();
   options.shapes.forEach((label, i) =>
     get('shapes').insertBefore(makeButton(englishShapes[i] || label, names[i] || label, {shape:i}, String(i+1)), get('color')));
+  const picker=get('ornament-palette');
+  picker.append(makeButton('Default','기본 색상',{material:-1}));
+  options.ornamentColors.forEach((color,i)=>{
+    const button=makeButton(...ornamentColorNames[i],{material:i});
+    button.classList.add('color-choice');
+    button.style.setProperty('--sample',rgb(color));
+    picker.append(button);
+  });
+  picker.firstElementChild.classList.add('color-choice');
   options.foliage.forEach(name => {
     const button = makeButton(name, foliageNames[name] || name, {foliage:name});
     const sample = localPalettes.foliage[name];
@@ -302,6 +318,7 @@ function show(next, message = '') {
   if (initial && desktopLayout.matches) scene.focus({preventScroll:true});
   if (next.viewing && !wasViewing) scene.focus({preventScroll:true});
   if (!next.viewing && wasViewing) get('finish').focus({preventScroll:true});
+  if (next.viewing) setPalette(false);
   for (const key of ['shape','mode','folio','topper']) {
     const field = key === 'folio' ? 'foliage' : key;
     document.querySelectorAll('[data-'+field+']').forEach(button =>
@@ -315,6 +332,12 @@ function show(next, message = '') {
   document.querySelectorAll('[data-action="direction"]').forEach(button =>
     button.setAttribute('aria-pressed', String(Number(button.dataset.value) === next.direction)));
   get('swatch').style.backgroundColor = 'rgb('+next.color.join(',')+')';
+  const picker=get('ornament-palette');
+  picker.firstElementChild.hidden=next.shape===0;
+  picker.firstElementChild.style.setProperty('--sample',rgb(next.options.defaultOrnamentColors[next.shape]));
+  for (const option of picker.querySelectorAll('[data-material]')) {
+    option.setAttribute('aria-pressed',String(Number(option.dataset.material)===next.material));
+  }
   const update = (id, value) => {
     get(id).value = value;
     get(id+'Value').value = value+'%';
@@ -402,6 +425,18 @@ function sendRange(input) {
   send(d.action, {[d.field || 'value']:Number(input.value), ...(d.name ? {name:d.name} : {})});
 }
 
+function setPalette(open, focus = false) {
+  const picker=get('ornament-palette');
+  const control=get('color');
+  if (open) control.closest('details').open=true;
+  picker.hidden=!open;
+  control.setAttribute('aria-expanded',String(open));
+  if (focus) {
+    const target=open ? picker.querySelector('[aria-pressed="true"]:not([hidden])') : control;
+    target?.focus({preventScroll:!open});
+  }
+}
+
 document.addEventListener('keydown', event => {
   if (!state || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
   const target=event.target;
@@ -439,6 +474,11 @@ document.addEventListener('keydown', event => {
   }
   if (event.repeat) return;
   const actions={c:'color',z:'undo',' ':'spin'};
+  if (key==='escape' && !get('ornament-palette').hidden) {
+    event.preventDefault();
+    setPalette(false,true);
+    return;
+  }
   if (key==='s') {
     event.preventDefault();
     saveScreenshot();
@@ -466,6 +506,11 @@ get('controls').addEventListener('click', event => {
   if (!button || !state) return;
   const d = button.dataset;
   if (d.shape !== undefined) send('shape', {value:Number(d.shape)});
+  else if (d.action==='palette') setPalette(get('ornament-palette').hidden);
+  else if (d.material!==undefined) {
+    send('select_color',{value:Number(d.material)});
+    setPalette(false,true);
+  }
   else if (d.mode) {
     if (d.mode==='resize') shortcutRange=get('size');
     send('mode', {value:d.mode});
@@ -671,7 +716,7 @@ async function exportGif() {
   }
 }
 
-const localPalettes = {"foliage":{"Green":[39,91,63],"White":[243,244,245],"Blue":[48,112,192],"Red":[165,49,63],"Pink":[183,93,137],"Purple":[119,79,163],"Gold":[170,127,51],"Mint":[75,157,126]},"sky":{"Background":[["Midnight",[[3,8,18],[12,24,39]]],["Indigo",[[8,5,24],[25,23,65]]],["Plum",[[16,5,22],[49,18,53]]],["Teal",[[3,13,17],[12,43,47]]],["Ruby",[[23,4,12],[76,20,38]]],["Amber",[[25,12,4],[76,42,14]]],["Gold",[[25,19,5],[73,62,18]]],["Fern",[[5,20,11],[22,66,34]]],["Sapphire",[[5,13,27],[22,43,84]]],["Violet",[[17,6,30],[55,26,80]]],["Peach",[[29,18,22],[90,55,49]]],["Butter",[[29,25,18],[86,77,49]]],["Mint",[[15,27,25],[50,83,72]]],["Powder Blue",[[16,25,36],[50,72,98]]],["Lavender",[[26,21,37],[76,59,98]]],["Blush",[[32,19,29],[91,51,75]]]],"Aurora":[["Original",[[12,47,40],[13,28,46],[29,15,38]]],["Emerald",[[2,28,14],[4,20,22],[9,13,15]]],["Rose",[[28,7,18],[24,8,25],[12,6,22]]],["Gold",[[28,20,4],[23,14,6],[16,8,10]]],["Scarlet",[[40,5,9],[25,6,15],[16,5,16]]],["Tangerine",[[42,17,3],[30,9,4],[19,7,10]]],["Lime",[[25,39,5],[10,28,9],[6,17,13]]],["Cyan",[[4,36,40],[6,23,33],[11,16,28]]],["Cobalt",[[7,18,44],[11,11,35],[18,10,26]]],["Violet",[[26,9,41],[21,8,31],[26,10,24]]],["Rainbow",[[45,19,5],[7,36,18],[26,12,43]]],["Cotton Candy",[[39,24,35],[18,31,44],[30,24,40]]],["Peach Cream",[[43,29,22],[39,33,21],[28,19,25]]],["Pastel Mint",[[23,43,34],[21,34,41],[26,29,39]]],["Pastel Rainbow",[[45,30,26],[26,43,32],[34,26,44]]]]},"ornament":[[190,155,99],[158,177,194],[224,213,192],[208,151,164],[139,190,169]],"defaults":[[190,155,99],[235,248,255],[226,238,245],[218,183,118],[255,237,195]]};
+const localPalettes = {"foliage":{"Green":[39,91,63],"White":[243,244,245],"Blue":[48,112,192],"Red":[165,49,63],"Pink":[183,93,137],"Purple":[119,79,163],"Gold":[170,127,51],"Mint":[75,157,126]},"sky":{"Background":[["Midnight",[[3,8,18],[12,24,39]]],["Indigo",[[8,5,24],[25,23,65]]],["Plum",[[16,5,22],[49,18,53]]],["Teal",[[3,13,17],[12,43,47]]],["Ruby",[[23,4,12],[76,20,38]]],["Amber",[[25,12,4],[76,42,14]]],["Gold",[[25,19,5],[73,62,18]]],["Fern",[[5,20,11],[22,66,34]]],["Sapphire",[[5,13,27],[22,43,84]]],["Violet",[[17,6,30],[55,26,80]]],["Peach",[[29,18,22],[90,55,49]]],["Butter",[[29,25,18],[86,77,49]]],["Mint",[[15,27,25],[50,83,72]]],["Powder Blue",[[16,25,36],[50,72,98]]],["Lavender",[[26,21,37],[76,59,98]]],["Blush",[[32,19,29],[91,51,75]]]],"Aurora":[["Original",[[12,47,40],[13,28,46],[29,15,38]]],["Emerald",[[2,28,14],[4,20,22],[9,13,15]]],["Rose",[[28,7,18],[24,8,25],[12,6,22]]],["Gold",[[28,20,4],[23,14,6],[16,8,10]]],["Scarlet",[[40,5,9],[25,6,15],[16,5,16]]],["Tangerine",[[42,17,3],[30,9,4],[19,7,10]]],["Lime",[[25,39,5],[10,28,9],[6,17,13]]],["Cyan",[[4,36,40],[6,23,33],[11,16,28]]],["Cobalt",[[7,18,44],[11,11,35],[18,10,26]]],["Violet",[[26,9,41],[21,8,31],[26,10,24]]],["Rainbow",[[45,19,5],[7,36,18],[26,12,43]]],["Cotton Candy",[[39,24,35],[18,31,44],[30,24,40]]],["Peach Cream",[[43,29,22],[39,33,21],[28,19,25]]],["Pastel Mint",[[23,43,34],[21,34,41],[26,29,39]]],["Pastel Rainbow",[[45,30,26],[26,43,32],[34,26,44]]]]},"ornament":[[190,155,99],[158,177,194],[224,213,192],[208,151,164],[139,190,169],[180,142,224],[115,163,225]],"defaults":[[190,155,99],[235,248,255],[226,238,245],[218,183,118],[255,237,195]]};
 
 const TAU = 2 * Math.PI;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -702,10 +747,11 @@ class LocalTreeEditor {
     const skyColors = Object.fromEntries(Object.entries(localPalettes.sky).map(([name, values]) =>
       [name, values.map(entry => entry[0])]));
     this.state = {
-      size:100, shape:0, color:localPalettes.ornament[0], mode:'place', count:0, canRestore:false,
+      size:100, shape:0, color:localPalettes.ornament[0], material:0, mode:'place', count:0, canRestore:false,
       folio:'Green', rotating:true, speed:100, direction:1, topper:'stop', viewing:false,
       snow:{Size:100, Speed:100, Amount:100}, sky:{Background:[0,100], Aurora:[0,100]},
       options:{shapes:names, foliage:Object.keys(localPalettes.foliage), skyColors,
+        ornamentColors:localPalettes.ornament, defaultOrnamentColors:localPalettes.defaults,
         snowLimits:{Size:[50,200],Speed:[25,250],Amount:[0,200]},
         skyLimits:{Background:[25,200],Aurora:[0,200]}}
     };
@@ -889,6 +935,9 @@ class LocalTreeEditor {
       const next=this.materials[s.shape]+1;
       this.materials[s.shape]=next<localPalettes.ornament.length ? next : (s.shape ? -1 : 0);
       s.mode='place';
+    } else if (action==='select_color') {
+      this.materials[s.shape]=value;
+      s.mode='place';
     } else if (action==='size') s.size=value;
     else if (action==='resize_all') this.ornaments.forEach(item => item.size=s.size/100);
     else if (action==='undo') this.ornaments.pop();
@@ -911,6 +960,7 @@ class LocalTreeEditor {
       this.backdrop=null;
     } else if (action==='tap') message=this.tap(data.x*2/3,data.y*2/3);
     const material=this.materials[s.shape];
+    s.material=material;
     s.color=material<0 ? localPalettes.defaults[s.shape] : localPalettes.ornament[material];
     s.count=this.ornaments.length;
     s.canRestore=Boolean(this.removed.length);
