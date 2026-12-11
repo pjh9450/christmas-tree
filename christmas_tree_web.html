@@ -671,7 +671,7 @@ async function exportGif() {
   }
 }
 
-const localPalettes = {"foliage":{"Green":[39,91,63],"White":[243,244,245],"Blue":[48,112,192],"Red":[165,49,63],"Pink":[183,93,137],"Purple":[119,79,163],"Gold":[170,127,51],"Mint":[75,157,126]},"sky":{"Background":[["Midnight",[[3,8,18],[12,24,39]]],["Indigo",[[8,5,24],[25,23,65]]],["Plum",[[16,5,22],[49,18,53]]],["Teal",[[3,13,17],[12,43,47]]],["Ruby",[[23,4,12],[76,20,38]]],["Amber",[[25,12,4],[76,42,14]]],["Gold",[[25,19,5],[73,62,18]]],["Fern",[[5,20,11],[22,66,34]]],["Sapphire",[[5,13,27],[22,43,84]]],["Violet",[[17,6,30],[55,26,80]]],["Peach",[[29,18,22],[90,55,49]]],["Butter",[[29,25,18],[86,77,49]]],["Mint",[[15,27,25],[50,83,72]]],["Powder Blue",[[16,25,36],[50,72,98]]],["Lavender",[[26,21,37],[76,59,98]]],["Blush",[[32,19,29],[91,51,75]]]],"Aurora":[["Original",[[10,26,26],[9,16,28],[17,9,24]]],["Emerald",[[2,28,14],[4,20,22],[9,13,15]]],["Rose",[[28,7,18],[24,8,25],[12,6,22]]],["Gold",[[28,20,4],[23,14,6],[16,8,10]]],["Scarlet",[[40,5,9],[25,6,15],[16,5,16]]],["Tangerine",[[42,17,3],[30,9,4],[19,7,10]]],["Lime",[[25,39,5],[10,28,9],[6,17,13]]],["Cyan",[[4,36,40],[6,23,33],[11,16,28]]],["Cobalt",[[7,18,44],[11,11,35],[18,10,26]]],["Violet",[[26,9,41],[21,8,31],[26,10,24]]],["Rainbow",[[45,19,5],[7,36,18],[26,12,43]]],["Cotton Candy",[[39,24,35],[18,31,44],[30,24,40]]],["Peach Cream",[[43,29,22],[39,33,21],[28,19,25]]],["Pastel Mint",[[23,43,34],[21,34,41],[26,29,39]]],["Pastel Rainbow",[[45,30,26],[26,43,32],[34,26,44]]]]},"ornament":[[190,155,99],[158,177,194],[224,213,192],[208,151,164],[139,190,169]],"defaults":[[190,155,99],[235,248,255],[226,238,245],[218,183,118],[255,237,195]]};
+const localPalettes = {"foliage":{"Green":[39,91,63],"White":[243,244,245],"Blue":[48,112,192],"Red":[165,49,63],"Pink":[183,93,137],"Purple":[119,79,163],"Gold":[170,127,51],"Mint":[75,157,126]},"sky":{"Background":[["Midnight",[[3,8,18],[12,24,39]]],["Indigo",[[8,5,24],[25,23,65]]],["Plum",[[16,5,22],[49,18,53]]],["Teal",[[3,13,17],[12,43,47]]],["Ruby",[[23,4,12],[76,20,38]]],["Amber",[[25,12,4],[76,42,14]]],["Gold",[[25,19,5],[73,62,18]]],["Fern",[[5,20,11],[22,66,34]]],["Sapphire",[[5,13,27],[22,43,84]]],["Violet",[[17,6,30],[55,26,80]]],["Peach",[[29,18,22],[90,55,49]]],["Butter",[[29,25,18],[86,77,49]]],["Mint",[[15,27,25],[50,83,72]]],["Powder Blue",[[16,25,36],[50,72,98]]],["Lavender",[[26,21,37],[76,59,98]]],["Blush",[[32,19,29],[91,51,75]]]],"Aurora":[["Original",[[12,47,40],[13,28,46],[29,15,38]]],["Emerald",[[2,28,14],[4,20,22],[9,13,15]]],["Rose",[[28,7,18],[24,8,25],[12,6,22]]],["Gold",[[28,20,4],[23,14,6],[16,8,10]]],["Scarlet",[[40,5,9],[25,6,15],[16,5,16]]],["Tangerine",[[42,17,3],[30,9,4],[19,7,10]]],["Lime",[[25,39,5],[10,28,9],[6,17,13]]],["Cyan",[[4,36,40],[6,23,33],[11,16,28]]],["Cobalt",[[7,18,44],[11,11,35],[18,10,26]]],["Violet",[[26,9,41],[21,8,31],[26,10,24]]],["Rainbow",[[45,19,5],[7,36,18],[26,12,43]]],["Cotton Candy",[[39,24,35],[18,31,44],[30,24,40]]],["Peach Cream",[[43,29,22],[39,33,21],[28,19,25]]],["Pastel Mint",[[23,43,34],[21,34,41],[26,29,39]]],["Pastel Rainbow",[[45,30,26],[26,43,32],[34,26,44]]]]},"ornament":[[190,155,99],[158,177,194],[224,213,192],[208,151,164],[139,190,169]],"defaults":[[190,155,99],[235,248,255],[226,238,245],[218,183,118],[255,237,195]]};
 
 const TAU = 2 * Math.PI;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -1088,7 +1088,7 @@ class LocalTreeEditor {
     const ctx=target.getContext('2d');
     const [bg,light]=this.state.sky.Background;
     const [aurora,glow]=this.state.sky.Aurora;
-    // The lower edge carries the ribbon; the upper veil fades into the night sky.
+    // Each curtain has a bright rim, folded rays, and a weaker offset fold.
     const [top,bottom]=localPalettes.sky.Background[bg][1];
     const colors=localPalettes.sky.Aurora[aurora][1];
     const image=ctx.createImageData(720,720);
@@ -1097,36 +1097,50 @@ class LocalTreeEditor {
       return t*t*(3-2*t);
     };
     const bands=[
-      [.02,.57,.43,.116,.042,.15,.87],
-      [.43,.98,.333,-.122,.033,1.20,.92],
+      {start:.017,end:.57,levels:[.342,.418,.461,.430,.374,.356],phase:.52,strength:.85},
+      {start:.43,end:.983,levels:[.374,.383,.319,.303,.272,.262],phase:2.15,strength:.92},
     ];
+    const trace = (levels,t) => {
+      const index=t*(levels.length-1);
+      const i=Math.min(levels.length-2,Math.floor(index));
+      const f=index-i;
+      const a=levels[Math.max(0,i-1)], b=levels[i];
+      const c=levels[i+1], d=levels[Math.min(i+2,levels.length-1)];
+      return .5*((2*b)+(-a+c)*f+(2*a-5*b+4*c-d)*f*f+(-a+3*b-3*c+d)*f*f*f);
+    };
     for (let col=0;col<720;col++) {
       const x=col/720;
-      const curves=bands.map(([start,end,height,slope,wave,phase,intensity]) => {
+      const curves=bands.map(({start,end,levels,phase,strength}) => {
         const t=clamp((x-start)/(end-start),0,1);
-        const fade=smooth(0,.20,t)*(1-smooth(.77,1,t));
-        const crest=height+slope*(t-.5)+wave*Math.sin(TAU*.78*t+phase)
-          + .009*Math.sin(TAU*1.45*t+.6*phase);
-        const spread=.85+.2*Math.sin(TAU*.73*t+phase);
-        const hue=.46+.22*Math.sin(TAU*t+phase);
-        return [crest,fade*intensity,spread,hue,TAU*5.5*t+2*Math.sin(TAU*t+phase)];
+        const fade=smooth(0,.19,t)*(1-smooth(.79,1,t));
+        const crest=trace(levels,t);
+        const folds=TAU*10.4*t+1.25*Math.sin(TAU*t+phase);
+        const height=.106+.034*Math.sin(TAU*.72*t+phase)+.027*Math.cos(TAU*2.3*t+phase);
+        const thickness=.009+.008*(.5+.5*Math.sin(TAU*1.45*t+phase));
+        const secondary=.034+.012*Math.sin(TAU*1.2*t+phase);
+        return [crest,fade*strength,height,thickness,folds,secondary];
       });
       for (let row=0;row<720;row++) {
         const y=row/720;
         const tone=clamp(1-.18*(((x-.5)/.72)**2+((y*1080-400)/900)**2),.72,1)*light/100;
         let a=0,b=0,c=0;
-        if (glow) for (const [crest,weight,spread,hue,fold] of curves) {
+        if (glow) for (const [crest,weight,height,thickness,fold,secondary] of curves) {
           if (!weight) continue;
           const d=y-crest;
-          const veil=Math.exp(-((d/(d<0 ? .102*spread : .018))**2));
-          const wisps=.91+.09*Math.sin(fold+18*d);
-          const ribbon=Math.exp(-(((d+.012)/(.025*spread))**2));
-          a+=weight*(.71*ribbon+.12*veil);
-          b+=weight*(.28*ribbon+.57*veil*wisps);
-          c+=weight*(.12+.45*hue)*veil*wisps;
+          const filament=.5+.5*Math.sin(fold+14*d);
+          const fine=.5+.5*Math.sin(fold*2.17+22*d);
+          const rayHeight=height*(.70+.55*filament);
+          const ray=Math.exp(-(((d+.034)/(d<-.034 ? rayHeight : .038))**2));
+          const folds=.27+.66*filament**1.65+.07*fine;
+          const rim=Math.exp(-(((d+.006)/thickness)**2));
+          const innerFold=Math.exp(-(((d+secondary)/(.011+thickness*.40))**2));
+          const upper=smooth(.025,.110,-d);
+          a+=weight*(.84*rim+.40*ray*folds);
+          b+=weight*(.16*rim+.44*innerFold+.80*ray*folds);
+          c+=weight*(.21*innerFold+.86*upper*ray*folds);
         }
         const offset=(row*720+col)*4;
-        const curtainBrightness=glow/(100*(1+.32*(a+b+c)));
+        const curtainBrightness=glow/(100*(1+.40*(a+b+c)));
         for (let channel=0;channel<3;channel++) {
           image.data[offset+channel]=(top[channel]*(1-y)+bottom[channel]*y)*tone+
             (a*colors[0][channel]+b*colors[1][channel]+c*colors[2][channel])*curtainBrightness;
