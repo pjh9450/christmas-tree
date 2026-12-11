@@ -16,6 +16,17 @@ h1{margin:0;font-size:clamp(1.2rem,4vw,1.8rem)}main{display:grid;grid-template-c
 #scene img,#scene canvas{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;display:block;cursor:crosshair;user-select:none}
 #status{min-height:1.5rem;margin:6px 2px;color:#d7e1ef;font-size:.9rem}
 .keyboard-hint{display:none;color:#aebbd0;text-align:center;font-size:.75rem}
+.keycap{
+  display:none;
+  margin-inline-start:.35em;
+  padding:0 .28em;
+  border:1px solid #70839a;
+  border-radius:4px;
+  color:#e4edf8;
+  font:600 .72em/1.4 system-ui,sans-serif;
+  white-space:nowrap;
+}
+button[aria-pressed=true] .keycap,#finish .keycap{border-color:#cdb288;color:#fff0cf}
 #controls{display:flex;min-width:0;flex-direction:column}
 .controls-left,.controls-right{display:contents}
 .rotation-panel{order:1}
@@ -92,6 +103,9 @@ body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewin
   #status{text-align:center}
   .keyboard-hint{display:block}
   body.viewing #scene{width:100%}
+}
+@media (hover:hover) and (pointer:fine){
+  .keycap{display:inline-block;vertical-align:1px}
 }
 @media (pointer:coarse){
   button,select,input[type=file],input[type=range]{font-size:max(16px,1em)}
@@ -178,13 +192,23 @@ function koreanLabel(text) {
   return small;
 }
 
-function bilingual(node, english, korean) {
-  node.replaceChildren(english, koreanLabel(korean));
+function keycap(shortcut) {
+  const badge=document.createElement('kbd');
+  badge.className='keycap';
+  badge.textContent=shortcut;
+  badge.setAttribute('aria-hidden','true');
+  return badge;
 }
 
-function makeButton(english, korean, data) {
+function bilingual(node, english, korean, shortcut) {
+  node.replaceChildren(english, koreanLabel(korean));
+  if (shortcut) node.insertBefore(keycap(shortcut),node.lastChild);
+}
+
+function makeButton(english, korean, data, shortcut) {
   const button = document.createElement('button');
-  bilingual(button, english, korean);
+  bilingual(button, english, korean, shortcut);
+  if (shortcut) button.setAttribute('aria-keyshortcuts',shortcut);
   Object.assign(button.dataset, data);
   return button;
 }
@@ -198,7 +222,7 @@ function makeRange(container, labels, id, limits, data) {
   Object.assign(input, {id, type:'range', min:limits[0], max:limits[1], step:25});
   Object.assign(input.dataset, data);
   const label = document.createElement('span');
-  bilingual(label, ...labels);
+  bilingual(label, ...labels, '+ / −');
   wrapper.append(label, output, input);
   container.append(wrapper);
 }
@@ -218,7 +242,7 @@ function initPanels() {
 function init(options) {
   initPanels();
   options.shapes.forEach((label, i) =>
-    get('shapes').insertBefore(makeButton(englishShapes[i] || label, names[i] || label, {shape:i}), get('color')));
+    get('shapes').insertBefore(makeButton(englishShapes[i] || label, names[i] || label, {shape:i}, String(i+1)), get('color')));
   options.foliage.forEach(name => {
     const button = makeButton(name, foliageNames[name] || name, {foliage:name});
     const sample = localPalettes.foliage[name];
@@ -252,10 +276,18 @@ function init(options) {
     makeRange(section, ['Brightness','밝기'], 'sky'+name, options.skyLimits[name],
       {action:'sky', name, field:'brightness'});
   }
-  get('color').title = 'C · 색상 변경';
-  get('spin').title = 'Space · 회전/멈춤';
-  get('finish').title = 'Tab · 감상/편집';
-  get('controls').querySelector('[data-action="undo"]').title = 'Z · 마지막 장식 제거';
+  for (const [button, shortcut] of [
+    [get('color'),'C'], [get('finish'),'Tab'],
+    [get('controls').querySelector('[data-action="undo"]'),'Z'],
+  ]) {
+    button.insertBefore(keycap(shortcut),button.querySelector('small'));
+    button.setAttribute('aria-keyshortcuts',shortcut);
+  }
+  get('spin').setAttribute('aria-keyshortcuts','Space');
+  for (const id of ['size','speed']) {
+    const label=get(id).closest('label').querySelector('span');
+    label.insertBefore(keycap('+ / −'),label.querySelector('small'));
+  }
   const shortcuts = document.createElement('small');
   shortcuts.textContent = '1–5 장식 · C 색상 · + / − 크기·설정 · Space 회전 · Tab 감상 · S PNG · R 녹화 · G GIF';
   shortcuts.className = 'keyboard-hint';
@@ -279,7 +311,7 @@ function show(next, message = '') {
     button.disabled = !next[button.dataset.requires];
   }
   bilingual(get('spin'), ...(next.rotating
-    ? ['Pause rotation','자동 회전 멈추기'] : ['Start rotation','자동 회전 시작']));
+    ? ['Pause rotation','자동 회전 멈추기'] : ['Start rotation','자동 회전 시작']), 'Space');
   document.querySelectorAll('[data-action="direction"]').forEach(button =>
     button.setAttribute('aria-pressed', String(Number(button.dataset.value) === next.direction)));
   get('swatch').style.backgroundColor = 'rgb('+next.color.join(',')+')';
