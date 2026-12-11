@@ -1178,9 +1178,9 @@ class LocalTreeEditor {
       const x=col/720;
       // Both ribbons follow a low bend on the left and a long rise on the right.
       const sweep=clamp((x-.017)/.966,0,1);
-      const leftBend=.078*Math.exp(-(((sweep-.17)/.18)**2));
-      const rightRise=.145*smooth(.33,.94,sweep);
-      const wave=.345+leftBend-rightRise;
+      const leftBend=.111*Math.exp(-(((sweep-.23)/.19)**2));
+      const rightRise=.099*smooth(.36,.99,sweep);
+      const wave=.328+leftBend-rightRise;
       const curves=bands.map(({start,end,offset,phase,strength}) => {
         const t=clamp((x-start)/(end-start),0,1);
         const fade=smooth(0,.15,t)*(1-smooth(.85,1,t));
@@ -1206,9 +1206,9 @@ class LocalTreeEditor {
           const folds=.40+.44*filament**1.6+.16*fine;
           const rim=Math.exp(-(((d+.003)/(thickness*(.85+.30*filament)))**2));
           const upper=smooth(.017,.125,-d);
-          a+=weight*(.59*rim+.54*ray*folds*(1-.65*upper));
-          b+=weight*(.22*rim+.95*ray*folds);
-          c+=weight*1.14*upper*ray*folds;
+          a+=weight*(.46*rim+.43*ray*folds*(1-.65*upper));
+          b+=weight*(.30*rim+1.24*ray*folds);
+          c+=weight*1.36*upper*ray*folds;
         }
         const offset=(row*720+col)*4;
         const curtainBrightness=glow/(100*(1+.40*(a+b+c)));
