@@ -1097,8 +1097,8 @@ class LocalTreeEditor {
       return t*t*(3-2*t);
     };
     const bands=[
-      {start:.017,end:.57,levels:[.342,.418,.461,.430,.374,.356],phase:.52,strength:.85},
-      {start:.43,end:.983,levels:[.374,.383,.319,.303,.272,.262],phase:2.15,strength:.92},
+      {start:.017,end:.57,levels:[.344,.408,.447,.429,.387,.355],phase:.52,strength:.85},
+      {start:.43,end:.983,levels:[.375,.366,.326,.303,.275,.256],phase:2.15,strength:.92},
     ];
     const trace = (levels,t) => {
       const index=t*(levels.length-1);
@@ -1114,10 +1114,10 @@ class LocalTreeEditor {
         const t=clamp((x-start)/(end-start),0,1);
         const fade=smooth(0,.19,t)*(1-smooth(.79,1,t));
         const crest=trace(levels,t);
-        const folds=TAU*10.4*t+1.25*Math.sin(TAU*t+phase);
-        const height=.106+.034*Math.sin(TAU*.72*t+phase)+.027*Math.cos(TAU*2.3*t+phase);
-        const thickness=.009+.008*(.5+.5*Math.sin(TAU*1.45*t+phase));
-        const secondary=.034+.012*Math.sin(TAU*1.2*t+phase);
+        const folds=TAU*8.8*t+1.10*Math.sin(TAU*t+phase);
+        const height=.087+.026*Math.sin(TAU*.72*t+phase)+.020*Math.cos(TAU*2.3*t+phase);
+        const thickness=.013+.009*(.5+.5*Math.sin(TAU*1.45*t+phase));
+        const secondary=.030+.010*Math.sin(TAU*1.2*t+phase);
         return [crest,fade*strength,height,thickness,folds,secondary];
       });
       for (let row=0;row<720;row++) {
@@ -1129,11 +1129,11 @@ class LocalTreeEditor {
           const d=y-crest;
           const filament=.5+.5*Math.sin(fold+14*d);
           const fine=.5+.5*Math.sin(fold*2.17+22*d);
-          const rayHeight=height*(.70+.55*filament);
+          const rayHeight=height*(.79+.40*filament);
           const ray=Math.exp(-(((d+.034)/(d<-.034 ? rayHeight : .038))**2));
-          const folds=.27+.66*filament**1.65+.07*fine;
+          const folds=.40+.55*filament**1.38+.05*fine;
           const rim=Math.exp(-(((d+.006)/thickness)**2));
-          const innerFold=Math.exp(-(((d+secondary)/(.011+thickness*.40))**2));
+          const innerFold=Math.exp(-(((d+secondary)/(.013+thickness*.40))**2));
           const upper=smooth(.025,.110,-d);
           a+=weight*(.84*rim+.40*ray*folds);
           b+=weight*(.16*rim+.44*innerFold+.80*ray*folds);
