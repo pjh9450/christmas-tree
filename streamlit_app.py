@@ -12,11 +12,16 @@ st.html("""
         background: #0a111c;
     }
     [data-testid="stMainBlockContainer"] {
+        box-sizing: border-box;
+        width: 100%;
         max-width: none;
+        min-width: 0;
         padding: 3rem 0 0;
     }
     iframe[data-testid="stIFrame"] {
         display: block;
+        width: 100%;
+        max-width: none;
         height: calc(100vh - 3rem);
         height: calc(100dvh - 3rem);
     }
@@ -24,6 +29,6 @@ st.html("""
 """)
 
 if EDITOR.is_file():
-    st.iframe(EDITOR, height="stretch", tab_index=0)
+    st.iframe(EDITOR, width="stretch", height="stretch", tab_index=0)
 else:
     st.error("편집기 파일 christmas_tree_web.html을 찾을 수 없습니다.")

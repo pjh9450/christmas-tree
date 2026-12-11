@@ -15,6 +15,12 @@ h1{margin:0;font-size:clamp(1.2rem,4vw,1.8rem)}main{display:grid;grid-template-c
 #scene{width:100%;aspect-ratio:1;display:grid;place-items:center;overflow:hidden;background:#050c17;border:1px solid #33485c;border-radius:16px;touch-action:manipulation}
 #scene img,#scene canvas{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;display:block;cursor:crosshair;user-select:none}
 #status{min-height:1.5rem;margin:6px 2px;color:#d7e1ef;font-size:.9rem}
+#controls{display:flex;min-width:0;flex-direction:column}
+.controls-left,.controls-right{display:contents}
+.rotation-panel{order:1}
+.snow-panel{order:2}
+.sky-panel{order:3}
+.music-panel{order:4}
 details{border:1px solid #34485d;background:#111e2c;border-radius:12px;margin-bottom:10px;overflow:hidden}
 summary{display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;padding:13px 14px;font-weight:700;cursor:pointer;min-height:48px}
 summary::-webkit-details-marker{display:none}
@@ -48,8 +54,8 @@ input[type=file]::file-selector-button{min-height:44px}
 #swatch{width:13px;height:13px;border-radius:50%;display:inline-block;margin-right:6px;border:1px solid #fff7}
 .color-choice::before{content:"";width:9px;height:9px;display:inline-block;margin-right:5px;border-radius:50%;background:var(--sample)}
 body.viewing header,body.viewing #controls,body.viewing #status{display:none}
-body.viewing main{display:grid;place-items:center;min-height:100vh;min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:0}
-body.viewing #stage{position:relative;top:auto;width:100%;max-width:100vh;max-width:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+body.viewing main{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;min-height:100vh;min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:0}
+body.viewing #stage{grid-column:auto;position:relative;top:auto;width:100%;max-width:100vh;max-width:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewing #scene canvas{cursor:default}
 @media (max-width:720px){
   header,main{padding:10px}main{grid-template-columns:minmax(0,1fr);gap:8px;padding-top:0}
@@ -62,6 +68,18 @@ body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewin
   main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding-top:0}
   #stage{top:calc(env(safe-area-inset-top,0px) + 4px)}
   #scene{width:min(100%,max(120px,calc(100vh - 112px)));width:min(100%,max(120px,calc(100svh - 112px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))));margin:auto}
+  body.viewing #scene{width:100%}
+}
+@media (min-width:1100px) and (min-height:541px){
+  header,main{width:min(1800px,100%)}
+  main{grid-template-columns:clamp(320px,22vw,330px) minmax(0,1fr) clamp(242px,19vw,300px)}
+  #controls{display:contents}
+  .controls-left,.controls-right{display:block;min-width:0;grid-row:1}
+  .controls-left{grid-column:1}
+  .controls-right{grid-column:3}
+  #stage{grid-column:2;grid-row:1}
+  #scene{width:min(100%,calc(100vh - 144px));width:min(100%,calc(100dvh - 144px));margin-inline:auto}
+  #status{text-align:center}
   body.viewing #scene{width:100%}
 }
 @media (pointer:coarse){
@@ -79,6 +97,7 @@ body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewin
     <span id="view-help" hidden>감상 화면에서 트리를 누르거나 Esc 키를 누르면 편집으로 돌아옵니다.</span>
   </section>
   <section id="controls" aria-label="트리 설정">
+  <div class="controls-left">
     <details open><summary><span>Ornaments <small class="ko">장식 꾸미기</small></span></summary><div class="group">
       <section class="control-section" aria-labelledby="shape-title">
         <h2 id="shape-title">Shape &amp; color <small class="ko">장식 종류와 색상</small></h2>
@@ -93,7 +112,10 @@ body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewin
       </section>
     </div></details>
     <details><summary><span>Tree color <small class="ko">트리 색상</small></span></summary><div class="group"><div id="foliage" class="row"></div></div></details>
-    <details><summary><span>Rotation <small class="ko">회전 설정</small></span></summary><div class="group">
+    <details class="snow-panel"><summary><span>Snowfall <small class="ko">눈 내리는 효과</small></span></summary><div class="group" id="snow"></div></details>
+  </div>
+  <div class="controls-right">
+    <details class="rotation-panel"><summary><span>Rotation <small class="ko">회전 설정</small></span></summary><div class="group">
       <section class="control-section" aria-labelledby="spin-title">
         <h2 id="spin-title">Auto rotation <small class="ko">트리 자동 회전</small></h2>
         <div class="row"><button data-action="direction" data-value="-1">Spin left<small class="ko">왼쪽 회전</small></button><button data-action="direction" data-value="1">Spin right<small class="ko">오른쪽 회전</small></button></div>
@@ -105,12 +127,12 @@ body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewin
         <div class="row three"><button data-topper="horizontal">Swivel<small class="ko">좌우 회전</small></button><button data-topper="vertical">Clockwise<small class="ko">시계 방향</small></button><button data-topper="stop">Stop<small class="ko">멈춤</small></button></div>
       </section>
     </div></details>
-    <details><summary><span>Snowfall <small class="ko">눈 내리는 효과</small></span></summary><div class="group" id="snow"></div></details>
-    <details><summary><span>Sky <small class="ko">배경·오로라</small></span></summary><div class="group" id="sky"></div></details>
-    <details><summary><span>Music <small class="ko">배경 음악</small></span></summary><div class="group">
+    <details class="sky-panel"><summary><span>Sky <small class="ko">배경·오로라</small></span></summary><div class="group" id="sky"></div></details>
+    <details class="music-panel"><summary><span>Music <small class="ko">배경 음악</small></span></summary><div class="group">
       <label class="select"><span>Choose music<small class="ko">음악 파일 선택</small></span><input type="file" id="music" accept="audio/*,.mp3,.ogg,.wav"></label>
       <audio id="audio" controls loop aria-label="Music player / 음악 재생"></audio>
     </div></details>
+  </div>
   </section>
 </main>
 <script>
