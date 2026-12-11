@@ -671,7 +671,7 @@ async function exportGif() {
   }
 }
 
-const localPalettes = {"foliage":{"Green":[39,91,63],"White":[243,244,245],"Blue":[48,112,192],"Red":[165,49,63],"Pink":[183,93,137],"Purple":[119,79,163],"Gold":[170,127,51],"Mint":[75,157,126]},"sky":{"Background":[["Midnight",[[3,8,18],[12,24,39]]],["Indigo",[[8,5,24],[25,23,65]]],["Plum",[[16,5,22],[49,18,53]]],["Teal",[[3,13,17],[12,43,47]]],["Ruby",[[23,4,12],[76,20,38]]],["Amber",[[25,12,4],[76,42,14]]],["Gold",[[25,19,5],[73,62,18]]],["Fern",[[5,20,11],[22,66,34]]],["Sapphire",[[5,13,27],[22,43,84]]],["Violet",[[17,6,30],[55,26,80]]],["Peach",[[29,18,22],[90,55,49]]],["Butter",[[29,25,18],[86,77,49]]],["Mint",[[15,27,25],[50,83,72]]],["Powder Blue",[[16,25,36],[50,72,98]]],["Lavender",[[26,21,37],[76,59,98]]],["Blush",[[32,19,29],[91,51,75]]]],"Aurora":[["Original",[[2,20,18],[4,10,21],[9,4,16]]],["Emerald",[[2,28,14],[4,20,22],[9,13,15]]],["Rose",[[28,7,18],[24,8,25],[12,6,22]]],["Gold",[[28,20,4],[23,14,6],[16,8,10]]],["Scarlet",[[40,5,9],[25,6,15],[16,5,16]]],["Tangerine",[[42,17,3],[30,9,4],[19,7,10]]],["Lime",[[25,39,5],[10,28,9],[6,17,13]]],["Cyan",[[4,36,40],[6,23,33],[11,16,28]]],["Cobalt",[[7,18,44],[11,11,35],[18,10,26]]],["Violet",[[26,9,41],[21,8,31],[26,10,24]]],["Rainbow",[[45,19,5],[7,36,18],[26,12,43]]],["Cotton Candy",[[39,24,35],[18,31,44],[30,24,40]]],["Peach Cream",[[43,29,22],[39,33,21],[28,19,25]]],["Pastel Mint",[[23,43,34],[21,34,41],[26,29,39]]],["Pastel Rainbow",[[45,30,26],[26,43,32],[34,26,44]]]]},"ornament":[[190,155,99],[158,177,194],[224,213,192],[208,151,164],[139,190,169]],"defaults":[[190,155,99],[235,248,255],[226,238,245],[218,183,118],[255,237,195]]};
+const localPalettes = {"foliage":{"Green":[39,91,63],"White":[243,244,245],"Blue":[48,112,192],"Red":[165,49,63],"Pink":[183,93,137],"Purple":[119,79,163],"Gold":[170,127,51],"Mint":[75,157,126]},"sky":{"Background":[["Midnight",[[3,8,18],[12,24,39]]],["Indigo",[[8,5,24],[25,23,65]]],["Plum",[[16,5,22],[49,18,53]]],["Teal",[[3,13,17],[12,43,47]]],["Ruby",[[23,4,12],[76,20,38]]],["Amber",[[25,12,4],[76,42,14]]],["Gold",[[25,19,5],[73,62,18]]],["Fern",[[5,20,11],[22,66,34]]],["Sapphire",[[5,13,27],[22,43,84]]],["Violet",[[17,6,30],[55,26,80]]],["Peach",[[29,18,22],[90,55,49]]],["Butter",[[29,25,18],[86,77,49]]],["Mint",[[15,27,25],[50,83,72]]],["Powder Blue",[[16,25,36],[50,72,98]]],["Lavender",[[26,21,37],[76,59,98]]],["Blush",[[32,19,29],[91,51,75]]]],"Aurora":[["Original",[[18,8,19],[6,17,28],[15,8,24]]],["Emerald",[[2,28,14],[4,20,22],[9,13,15]]],["Rose",[[28,7,18],[24,8,25],[12,6,22]]],["Gold",[[28,20,4],[23,14,6],[16,8,10]]],["Scarlet",[[40,5,9],[25,6,15],[16,5,16]]],["Tangerine",[[42,17,3],[30,9,4],[19,7,10]]],["Lime",[[25,39,5],[10,28,9],[6,17,13]]],["Cyan",[[4,36,40],[6,23,33],[11,16,28]]],["Cobalt",[[7,18,44],[11,11,35],[18,10,26]]],["Violet",[[26,9,41],[21,8,31],[26,10,24]]],["Rainbow",[[45,19,5],[7,36,18],[26,12,43]]],["Cotton Candy",[[39,24,35],[18,31,44],[30,24,40]]],["Peach Cream",[[43,29,22],[39,33,21],[28,19,25]]],["Pastel Mint",[[23,43,34],[21,34,41],[26,29,39]]],["Pastel Rainbow",[[45,30,26],[26,43,32],[34,26,44]]]]},"ornament":[[190,155,99],[158,177,194],[224,213,192],[208,151,164],[139,190,169]],"defaults":[[190,155,99],[235,248,255],[226,238,245],[218,183,118],[255,237,195]]};
 
 const TAU = 2 * Math.PI;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -962,7 +962,7 @@ class LocalTreeEditor {
     ctx.restore();
   }
 
-  drawDesktopSparkles(elapsed) {
+  drawTreeSparkles(elapsed) {
     const ctx=this.ctx;
     ctx.save();
     for (const [x,y,z,rate,phase,warm] of desktopArtwork.sparkles) {
@@ -981,6 +981,37 @@ class LocalTreeEditor {
         ctx.fillRect(p.x-1.6,p.y-.35,3.2,.7);
         ctx.fillRect(p.x-.35,p.y-1.6,.7,3.2);
       }
+    }
+    ctx.restore();
+  }
+
+  drawTopper(now) {
+    const ctx=this.ctx;
+    const top=this.project({x:0,y:7.05,z:0});
+    const pulse=.5+.5*Math.sin(now*.00034);
+    const size=74;
+    const halo=104;
+    const accents=['#efc6e0','#bcdcf5','#ccbbef'];
+    ctx.save();
+    ctx.translate(top.x,top.y);
+    ctx.globalAlpha=(164+60*pulse)/255;
+    ctx.drawImage(this.topper.halo,-halo/2+2*Math.sin(now*.00023),-halo/2,halo,halo);
+    ctx.globalAlpha=1;
+    if (this.topperAxis==='horizontal') ctx.scale(Math.cos(this.topperAngle),1);
+    else ctx.rotate(this.topperAngle);
+    ctx.drawImage(this.topper.sprite,-size/2,-size/2,size,size);
+    for (let arm=0;arm<6;arm++) {
+      const glint=.5+.5*Math.sin(now*(.0009+arm*.00008)+arm*1.71);
+      if (glint<.83) continue;
+      const angle=-Math.PI/2+arm*Math.PI/3;
+      const x=24*Math.cos(angle), y=24*Math.sin(angle);
+      const length=1.1+(glint-.83)*7;
+      ctx.globalAlpha=(glint-.83)*2.25;
+      ctx.fillStyle=accents[arm%accents.length];
+      ctx.shadowColor=ctx.fillStyle;
+      ctx.shadowBlur=7;
+      ctx.fillRect(x-length,y-.34,2*length,.68);
+      ctx.fillRect(x-.34,y-length,.68,2*length);
     }
     ctx.restore();
   }
@@ -1275,7 +1306,7 @@ class LocalTreeEditor {
     }
     this.drawFoliage();
     ctx.drawImage(this.foliageLayer,0,0,720,720);
-    if (desktop) this.drawDesktopSparkles(now/1000);
+    this.drawTreeSparkles(now/1000);
     this.hits=[];
     for (const item of this.ornaments) if (item.shape===4) {
       const color=rgb(item.material<0 ? localPalettes.defaults[4] : localPalettes.ornament[item.material]);
@@ -1292,17 +1323,7 @@ class LocalTreeEditor {
       this.drawOrnament(item,p,now/500);
       ctx.restore();
     }
-    const top = this.project({x:0,y:7.05,z:0});
-    const pulse = .5 + .5*Math.sin(now*.00034);
-    ctx.save();
-    ctx.translate(top.x, top.y);
-    ctx.globalAlpha = (176+59*pulse)/255;
-    ctx.drawImage(this.topper.halo, -48+2*Math.sin(now*.00023), -49, 96, 96);
-    ctx.globalAlpha = 1;
-    if (this.topperAxis==='horizontal') ctx.scale(Math.cos(this.topperAngle),1);
-    else ctx.rotate(this.topperAngle);
-    ctx.drawImage(this.topper.sprite, -100/3, -100/3, 200/3, 200/3);
-    ctx.restore();
+    this.drawTopper(now);
     if (desktop) {
       ctx.drawImage(this.topper.desktopForeground,0,760*2/3,720,320*2/3);
       this.drawDesktopGroundLight(now/1000);
