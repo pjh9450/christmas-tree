@@ -1171,8 +1171,8 @@ class LocalTreeEditor {
       return t*t*(3-2*t);
     };
     const bands=[
-      {start:.017,end:.983,levels:[.235,.339,.416,.433,.398,.350,.306,.267,.220,.192],phase:.52,strength:1},
-      {start:.085,end:.945,levels:[.349,.424,.467,.466,.422,.372,.335,.291,.242],phase:2.15,strength:.38},
+      {start:.017,end:.983,levels:[.235,.339,.416,.433,.398,.345,.275,.292,.309,.220],phase:.52,strength:1},
+      {start:.085,end:.945,levels:[.349,.424,.467,.466,.422,.355,.316,.345,.285],phase:2.15,strength:.38},
     ];
     const trace = (levels,t) => {
       const index=t*(levels.length-1);
@@ -1189,7 +1189,7 @@ class LocalTreeEditor {
         const fade=smooth(0,.15,t)*(1-smooth(.85,1,t));
         const crest=trace(levels,t);
         const folds=TAU*15*t+1.55*Math.sin(TAU*2.2*t+phase);
-        const height=.082+.021*Math.sin(TAU*2.4*t+phase)+.015*Math.cos(TAU*4.1*t+phase);
+        const height=.108+.026*Math.sin(TAU*2.4*t+phase)+.018*Math.cos(TAU*4.1*t+phase);
         const thickness=.009+.006*(.5+.5*Math.sin(TAU*2.1*t+phase));
         const lean=22*Math.cos(TAU*1.3*t+phase);
         const drape=.82+.18*Math.sin(TAU*3.5*t+phase);
@@ -1208,7 +1208,7 @@ class LocalTreeEditor {
           const ray=Math.exp(-(((d+.021)/(d<-.021 ? rayHeight : .030))**2));
           const folds=.40+.44*filament**1.6+.16*fine;
           const rim=Math.exp(-(((d+.003)/(thickness*(.85+.30*filament)))**2));
-          const upper=smooth(.017,.095,-d);
+          const upper=smooth(.017,.125,-d);
           a+=weight*(.59*rim+.54*ray*folds*(1-.65*upper));
           b+=weight*(.22*rim+.95*ray*folds);
           c+=weight*1.14*upper*ray*folds;
