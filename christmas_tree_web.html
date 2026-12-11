@@ -105,10 +105,10 @@ body.viewing #scene{border:0;border-radius:0}body.viewing #scene img,body.viewin
       </section>
       <section class="control-section" aria-labelledby="edit-title">
         <h2 id="edit-title">Edit ornaments <small class="ko">장식 편집</small></h2>
-        <div class="row three"><button data-mode="place">Place<small class="ko">달기</small></button><button data-mode="resize">Resize<small class="ko">크기 바꾸기</small></button><button data-mode="remove">Remove<small class="ko">떼기</small></button></div>
+        <div class="row three"><button data-mode="place">Place<small class="ko">달기</small></button><button data-mode="resize">Resize<small class="ko">크기 바꾸기</small></button><button data-mode="remove">Remove<small class="ko">제거</small></button></div>
         <label class="range"><span>Ornament size<small class="ko">장식 크기</small></span><output id="sizeValue"></output><input id="size" type="range" min="50" max="180" step="10" data-action="size"></label>
-        <div class="row"><button data-action="resize_all" data-requires="count">Resize all<small class="ko">전체 크기 적용</small></button><button data-action="undo" data-requires="count">Remove last<small class="ko">마지막 장식 떼기</small></button>
-        <button data-action="restore" data-requires="canRestore">Restore<small class="ko">뗀 장식 복구</small></button><button class="danger" data-action="clear" data-requires="count">Clear all<small class="ko">장식 전체 삭제</small></button></div>
+        <div class="row"><button data-action="resize_all" data-requires="count">Resize all<small class="ko">전체 크기 적용</small></button><button data-action="undo" data-requires="count">Remove last<small class="ko">마지막 장식 제거</small></button>
+        <button data-action="restore" data-requires="canRestore">Restore<small class="ko">제거한 장식 복구</small></button><button class="danger" data-action="clear" data-requires="count">Clear all<small class="ko">장식 전체 제거</small></button></div>
       </section>
     </div></details>
     <details><summary><span>Tree color <small class="ko">트리 색상</small></span></summary><div class="group"><div id="foliage" class="row"></div></div></details>
@@ -153,7 +153,7 @@ const paletteNames = {...foliageNames,
 };
 const snowNames = {Size:['Flake size','눈송이 크기'],Speed:['Fall speed','눈 내리는 속도'],Amount:['Amount','눈의 양']};
 const skyNames = {Background:'배경',Aurora:'오로라'};
-const modeHint = {place:'트리의 가지를 눌러 장식을 다세요.',resize:'크기를 고른 뒤 바꿀 장식을 누르세요.',remove:'트리에서 뗄 장식을 누르세요.'};
+const modeHint = {place:'트리의 가지를 눌러 장식을 다세요.',resize:'크기를 고른 뒤 바꿀 장식을 누르세요.',remove:'트리에서 제거할 장식을 누르세요.'};
 let state, frameAngle, previousFrame, musicUrl, editor;
 let commands = Promise.resolve();
 
@@ -410,18 +410,29 @@ class LocalTreeEditor {
     const bytes = Uint8Array.from(atob(foliageAsset), character => character.charCodeAt(0));
     this.leaves = new Int16Array(bytes.buffer);
     this.foliageLayer = document.createElement('canvas');
-    this.foliageLayer.width = this.foliageLayer.height = 720;
     this.foliageContext = this.foliageLayer.getContext('2d');
-    this.foliageImage = this.foliageContext.createImageData(720,720);
-    this.leafPixels = new Uint32Array(this.foliageImage.data.buffer);
-    this.leafDepth = new Float32Array(720*720);
-    this.leafOwner = new Int32Array(720*720);
-    this.foliageAngle = NaN;
+    this.desktop = matchMedia('(min-width:1100px) and (min-height:541px)');
+    this.setResolution(this.desktop.matches ? 1080 : 720);
     this.flakes = Array.from({length:800}, () => ({
       x:random()*720, y:random()*900-180, size:.6+random()*1.8, speed:22+random()*80,
     }));
     this.stars = Array.from({length:105}, () => [random()*720,random()*590,random()*1.25+.35]);
     this.needleColors();
+  }
+
+  setResolution(size) {
+    if (size === this.resolution) return;
+    this.resolution = size;
+    this.density = size / 720;
+    this.canvas.width = this.canvas.height = size;
+    this.ctx.setTransform(this.density,0,0,this.density,0,0);
+    this.foliageLayer.width = this.foliageLayer.height = size;
+    this.foliageImage = this.foliageContext.createImageData(size,size);
+    this.leafPixels = new Uint32Array(this.foliageImage.data.buffer);
+    this.leafDepth = new Float32Array(size*size);
+    this.leafOwner = new Int32Array(size*size);
+    this.leafOwner.fill(-1);
+    this.foliageAngle = NaN;
   }
 
   canopy(y) {
@@ -430,50 +441,72 @@ class LocalTreeEditor {
   }
 
   project(point, angle = this.angle) {
-    const c=Math.cos(angle), s=Math.sin(angle);
-    const x=point.x*c+point.z*s, z=point.z*c-point.x*s;
-    const scale=1010/(12.8-z);
-    return {x:360+x*scale,y:359-(point.y-3.52-.045*z)*scale,z,scale};
+    return this.projectView(point.x,point.y,point.z,Math.cos(angle),Math.sin(angle));
+  }
+
+  projectView(x, y, z, c, s) {
+    const radial=z*c-x*s, height=y-3.55;
+    const depth=radial*.99898767+height*.04498481;
+    const scale=(1540*2/3)/(12.8-depth);
+    return {x:360+(x*c+z*s)*scale,y:520*2/3-(height*.99898767-radial*.04498481)*scale,z:depth,scale};
   }
 
   needleColors() {
     const base = localPalettes.foliage[this.state.folio];
-    this.needle = Array.from({length:9},(_, i) =>
-      base.map(v => clamp(Math.round(v*(.38+i*.125)+i*1.4),0,255)));
+    const palette = this.state.folio==='Green'
+      ? [[6,23,21],[13,44,34],[19,60,44],[29,76,54],[39,91,63],[50,108,74],[61,120,81],[73,128,84],[105,149,100]]
+      : Array.from({length:9},(_, i) => base.map(v => clamp(Math.round(v*(.38+i*.125)+i*1.4),0,255)));
+    const snow = [[111,137,160],[174,196,214],[224,235,243],[255,252,245]];
+    for (let i=0;i<snow.length;i++) palette[16+i]=snow[i];
+    this.needle = palette.map(([r,g,b]) => (255<<24)|(b<<16)|(g<<8)|r);
     this.foliageAngle = NaN;
   }
 
   drawFoliage() {
     if (this.foliageAngle === this.angle) return;
-    const palette = [...this.needle];
-    const snow = [[111,137,160],[174,196,214],[224,235,243],[255,252,245]];
-    for (let i=0;i<snow.length;i++) palette[16+i]=snow[i];
-    const packed = palette.map(([r,g,b]) => (255<<24)|(b<<16)|(g<<8)|r);
-    const c = Math.cos(this.angle), s = Math.sin(this.angle);
-    const leaves = this.leaves, pixels = this.leafPixels, depth = this.leafDepth, owner = this.leafOwner;
+    const c=Math.cos(this.angle), s=Math.sin(this.angle);
+    const leaves=this.leaves, pixels=this.leafPixels, depth=this.leafDepth, owner=this.leafOwner;
+    const width=this.resolution, density=this.density;
     pixels.fill(0);
     depth.fill(-Infinity);
     owner.fill(-1);
-    const footprint = [0,1,720,721];
+    const footprint=density>1 ? [0,width+1,2*width+2,width] : [0,1,width,width+1];
     for (let i=0;i<leaves.length;i+=4) {
-      const x=leaves[i]/2048, y=leaves[i+1]/2048, z=leaves[i+2]/2048;
-      const viewZ=z*c-x*s;
-      const scale=1010/(12.8-viewZ);
-      const px=Math.round(360+(x*c+z*s)*scale);
-      const py=Math.round(359-(y-3.52-.045*viewZ)*scale);
-      if (px<1 || px>=718 || py<1 || py>=718) continue;
-      const color=packed[leaves[i+3]];
-      const start=py*720+px;
+      const p=this.projectView(leaves[i]/2048,leaves[i+1]/2048,leaves[i+2]/2048,c,s);
+      const px=Math.round(p.x*density), py=Math.round(p.y*density);
+      if (px<1 || px>=width-2 || py<1 || py>=width-2) continue;
+      const shade=leaves[i+3];
+      const illumination=Math.round(clamp((p.x-360)*-.00525+p.z*.43,-2,2));
+      const color=this.needle[shade>=16 ? shade : clamp(shade+illumination,0,8)];
       for (const offset of footprint) {
-        const index=start+offset;
-        if (viewZ<=depth[index]) continue;
-        depth[index]=viewZ;
+        const index=py*width+px+offset;
+        if (p.z<=depth[index]) continue;
+        depth[index]=p.z;
         owner[index]=i;
         pixels[index]=color;
       }
     }
     this.foliageContext.putImageData(this.foliageImage,0,0);
     this.foliageAngle=this.angle;
+  }
+
+  visibility(p, radius) {
+    // Compare the ornament against the needle depth at multiple points across its footprint.
+    let blocked=0, samples=0;
+    const width=this.resolution, density=this.density;
+    for (let row=-2;row<=2;row++) {
+      for (let col=-2;col<=2;col++) {
+        const x=Math.round((p.x+col*radius/2)*density);
+        const y=Math.round((p.y+row*radius/2)*density);
+        if (x<1 || x>=width-1 || y<1 || y>=width-1) continue;
+        const index=y*width+x;
+        const depth=Math.max(this.leafDepth[index],this.leafDepth[index+1],this.leafDepth[index+width]);
+        blocked+=clamp((depth-p.z-.08)/.40,0,1);
+        samples++;
+      }
+    }
+    const open=samples ? 1-blocked/samples : 0;
+    return clamp((open-.22)/.68,0,1);
   }
 
   command(action, data) {
@@ -527,18 +560,23 @@ class LocalTreeEditor {
       else this.ornaments[index].size=s.size/100;
       return '';
     }
+    const width=this.resolution, density=this.density;
+    const reach=Math.ceil(11*density);
+    const px=Math.round(x*density), py=Math.round(y*density);
     let best=-1, score=Infinity;
-    for (let py=Math.max(0,Math.round(y)-11);py<=Math.min(719,Math.round(y)+11);py++) {
-      for (let px=Math.max(0,Math.round(x)-11);px<=Math.min(719,Math.round(x)+11);px++) {
-        const index=py*720+px;
+    for (let row=Math.max(0,py-reach);row<=Math.min(width-1,py+reach);row++) {
+      for (let col=Math.max(0,px-reach);col<=Math.min(width-1,px+reach);col++) {
+        const index=row*width+col;
         const owner=this.leafOwner[index];
-        const distance=(px-x)**2+(py-y)**2;
+        const distance=Math.hypot(col-px,row-py)/density-this.leafDepth[index]*1.8;
         if (owner>=0 && distance<score) {best=owner;score=distance;}
       }
     }
-    if (best<0) return '??? ??? ?? ???.';
+    if (best<0) return modeHint.place;
     const leaves=this.leaves;
-    this.ornaments.push({x:leaves[best]/2048,y:leaves[best+1]/2048,z:leaves[best+2]/2048,
+    const worldX=leaves[best]/2048, worldZ=leaves[best+2]/2048;
+    const azimuth=Math.atan2(worldZ,worldX);
+    this.ornaments.push({x:worldX+.12*Math.cos(azimuth),y:leaves[best+1]/2048,z:worldZ+.12*Math.sin(azimuth),
       shape:s.shape,size:s.size/100,material:this.materials[s.shape]});
     return '';
   }
@@ -561,25 +599,43 @@ class LocalTreeEditor {
     const ctx=target.getContext('2d');
     const [bg,light]=this.state.sky.Background;
     const [aurora,glow]=this.state.sky.Aurora;
-    const gradient=ctx.createLinearGradient(0,0,0,720);
-    localPalettes.sky.Background[bg][1].forEach((color,i) =>
-      gradient.addColorStop(i,rgb(color.map(v => v*light/100))));
-    ctx.fillStyle=gradient;
-    ctx.fillRect(0,0,720,720);
-    for (const [i,color] of localPalettes.sky.Aurora[aurora][1].entries()) {
-      if (!glow) break;
-      ctx.save();
-      ctx.translate(360,278+i*25);
-      ctx.rotate(-.2+i*.1);
-      ctx.scale(1,.21);
-      const halo=ctx.createRadialGradient(0,0,0,0,0,360);
-      halo.addColorStop(0,rgb(color.map(v => v*glow/55)));
-      halo.addColorStop(1,'transparent');
-      ctx.globalCompositeOperation='screen';
-      ctx.fillStyle=halo;
-      ctx.fillRect(-360,-360,720,720);
-      ctx.restore();
+    // The same two folded light bands and vignette as the desktop renderer.
+    const [top,bottom]=localPalettes.sky.Background[bg][1];
+    const colors=localPalettes.sky.Aurora[aurora][1];
+    const image=ctx.createImageData(720,720);
+    const smooth = (a,b,x) => {
+      const t=clamp((x-a)/(b-a),0,1);
+      return t*t*(3-2*t);
+    };
+    const bands=[[.19,.43,.55,.83],[.79,.31,2.65,1]];
+    for (let col=0;col<720;col++) {
+      const x=col/720;
+      const edge=smooth(.015,.12,x)*(1-smooth(.89,.99,x));
+      const curves=bands.map(([center,height,phase,intensity]) => {
+        const local=x-center;
+        return [height+.064*Math.sin(local*10+phase)+local*.19,
+          Math.exp(-((local/.17)**2))*edge*intensity*
+            (.71+.18*Math.sin(local*83+phase)+.11*Math.sin(local*151))];
+      });
+      for (let row=0;row<720;row++) {
+        const y=row/720;
+        const tone=clamp(1-.18*(((x-.5)/.72)**2+((y*1080-400)/900)**2),.72,1)*light/100;
+        let a=0,b=0,c=0;
+        if (glow) for (const [crest,weight] of curves) {
+          const d=y-crest;
+          a+=weight*Math.exp(-(((d+.013)/.035)**2));
+          b+=weight*Math.exp(-(((d+.067)/.069)**2));
+          c+=weight*Math.exp(-(((d+.114)/.056)**2));
+        }
+        const offset=(row*720+col)*4;
+        for (let channel=0;channel<3;channel++) {
+          image.data[offset+channel]=(top[channel]*(1-y)+bottom[channel]*y)*tone+
+            (a*colors[0][channel]+b*colors[1][channel]+c*colors[2][channel])*glow/100;
+        }
+        image.data[offset+3]=255;
+      }
     }
+    ctx.putImageData(image,0,0);
     for (const [x,y,r] of this.stars) {
       ctx.fillStyle='rgba(214,236,255,.65)';
       ctx.fillRect(x,y,r,r);
@@ -600,7 +656,7 @@ class LocalTreeEditor {
     ctx.beginPath();
     let drawing=false;
     for (const p of points) {
-      if (p.z<0) {drawing=false;continue;}
+      if (this.visibility(p,2)<.20) {drawing=false;continue;}
       if (drawing) ctx.lineTo(p.x,p.y);
       else {ctx.moveTo(p.x,p.y);drawing=true;}
       this.hits.push({...p,item,radius:Math.max(5,6*item.size)});
@@ -608,15 +664,19 @@ class LocalTreeEditor {
     ctx.stroke();
     for (let i=0;i<points.length;i+=3) {
       const p=points[i];
-      if (p.z<0) continue;
+      const visible=this.visibility(p,3);
+      if (!visible) continue;
+      ctx.save();
+      ctx.globalAlpha=visible;
       this.light(p,color,item.size,i%12===0,now+i);
+      ctx.restore();
     }
   }
 
   light(p,color,size,star,phase) {
     const ctx=this.ctx;
     ctx.save();
-    ctx.globalAlpha=.82+.18*Math.sin(phase);
+    ctx.globalAlpha*=.82+.18*Math.sin(phase);
     ctx.fillStyle=color;
     ctx.shadowColor=color;
     ctx.shadowBlur=12*size;
@@ -708,6 +768,7 @@ class LocalTreeEditor {
   }
 
   render(now) {
+    this.setResolution(this.desktop.matches ? 1080 : 720);
     const s=this.state, ctx=this.ctx;
     const dt=this.lastTime===null ? 0 : clamp((now-this.lastTime)/1000,0,.05);
     this.lastTime=now;
@@ -717,7 +778,7 @@ class LocalTreeEditor {
     if (!this.backdrop) this.makeBackdrop();
     ctx.drawImage(this.backdrop,0,0);
     this.drawFoliage();
-    ctx.drawImage(this.foliageLayer,0,0);
+    ctx.drawImage(this.foliageLayer,0,0,720,720);
     this.hits=[];
     for (const item of this.ornaments) if (item.shape===4) {
       const color=rgb(item.material<0 ? localPalettes.defaults[4] : localPalettes.ornament[item.material]);
@@ -725,7 +786,14 @@ class LocalTreeEditor {
     }
     const decorations=this.ornaments.filter(item => item.shape!==4).map(item => [item,this.project(item)]);
     for (const [item, p] of decorations.sort((a,b) => a[1].z-b[1].z)) {
-      if (p.z>=-.2) this.drawOrnament(item,p,now/500);
+      const size=item.size*p.scale*.105;
+      const center={...p,y:p.y+(item.shape===2 ? size*2 : item.shape===0 ? size : 0)};
+      const opacity=this.visibility(center,Math.max(3,size));
+      if (opacity<=.02) continue;
+      ctx.save();
+      ctx.globalAlpha=opacity;
+      this.drawOrnament(item,p,now/500);
+      ctx.restore();
     }
     const top = this.project({x:0,y:7.05,z:0});
     const pulse = .5 + .5*Math.sin(now*.00034);
