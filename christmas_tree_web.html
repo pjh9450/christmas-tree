@@ -752,7 +752,7 @@ class LocalTreeEditor {
       snow:{Size:100, Speed:100, Amount:100}, sky:{Background:[0,100], Aurora:[0,100]},
       options:{shapes:names, foliage:Object.keys(localPalettes.foliage), skyColors,
         ornamentColors:localPalettes.ornament, defaultOrnamentColors:localPalettes.defaults,
-        snowLimits:{Size:[50,200],Speed:[25,250],Amount:[0,200]},
+        snowLimits:{Size:[50,300],Speed:[25,250],Amount:[0,300]},
         skyLimits:{Background:[25,200],Aurora:[0,200]}}
     };
     let seed = 1712;
@@ -766,11 +766,14 @@ class LocalTreeEditor {
     this.foliageContext = this.foliageLayer.getContext('2d');
     this.desktop = desktopLayout;
     this.setResolution(this.desktop.matches ? 1080 : 720);
-    this.flakes = Array.from({length:800}, () => ({
+    this.flakes = Array.from({length:1200}, () => ({
       x:random()*720, y:random()*900-180, size:.6+random()*1.8, speed:22+random()*80,
     }));
     this.desktopFlakes = desktopArtwork.snow.map(([x,y,depth,speed,size,drift,sway,phase,glint]) =>
       ({x,y,depth,speed,size,drift,sway,phase,glint}));
+    for (const [i,flake] of this.desktopFlakes.slice(0,Math.ceil(this.desktopFlakes.length/2)).entries()) {
+      this.desktopFlakes.push({...flake,x:(flake.x+367)%1080,y:(flake.y+593)%1080,phase:flake.phase+i*.73});
+    }
     this.stars = Array.from({length:105}, () => [random()*720,random()*590,random()*1.25+.35]);
     this.needleColors();
   }
@@ -1094,7 +1097,7 @@ class LocalTreeEditor {
   drawDesktopSnow(dt, elapsed, foreground) {
     const ctx=this.ctx;
     const settings=this.state.snow;
-    const count=Math.round(this.desktopFlakes.length*settings.Amount/200);
+    const count=Math.round(desktopArtwork.snow.length*settings.Amount/200);
     const wind=Math.sin(elapsed*.27)*12;
     ctx.save();
     for (let i=0;i<count;i++) {
@@ -1112,12 +1115,33 @@ class LocalTreeEditor {
       ctx.beginPath();
       ctx.arc(x,y,radius,0,TAU);
       ctx.fill();
-      if (glint && Math.sin(elapsed*glint+phase)>.93) {
-        ctx.fillRect(x-radius*2,y-.22,radius*4,.44);
-        ctx.fillRect(x-.22,y-radius*2,.44,radius*4);
-      }
+      if (glint && foreground) this.snowGlint(x,y,radius,elapsed*glint+phase);
     }
     ctx.restore();
+  }
+
+  snowGlint(x,y,radius,phase) {
+    const pulse=Math.max(0,(Math.sin(phase)-.86)/.14)**2;
+    if (!pulse) return;
+    const ctx=this.ctx;
+    const reach=Math.min(6,1.9*radius);
+    ctx.fillStyle='#edf7ff';
+    ctx.globalAlpha=.10*pulse;
+    ctx.beginPath();
+    ctx.arc(x,y,reach,0,TAU);
+    ctx.fill();
+    ctx.globalAlpha=.36*pulse;
+    ctx.beginPath();
+    ctx.moveTo(x,y-reach);
+    ctx.lineTo(x+radius*.30,y-radius*.30);
+    ctx.lineTo(x+reach*.75,y);
+    ctx.lineTo(x+radius*.30,y+radius*.30);
+    ctx.lineTo(x,y+reach);
+    ctx.lineTo(x-radius*.30,y+radius*.30);
+    ctx.lineTo(x-reach*.75,y);
+    ctx.lineTo(x-radius*.30,y-radius*.30);
+    ctx.closePath();
+    ctx.fill();
   }
 
   star(x,y,r,tips=5) {
@@ -1147,8 +1171,8 @@ class LocalTreeEditor {
       return t*t*(3-2*t);
     };
     const bands=[
-      {start:.017,end:.57,levels:[.344,.408,.447,.429,.387,.355],phase:.52,strength:.85},
-      {start:.43,end:.983,levels:[.375,.366,.326,.303,.275,.256],phase:2.15,strength:.92},
+      {start:.017,end:.983,levels:[.308,.379,.404,.369,.302,.289,.318,.307,.259,.233],phase:.52,strength:1},
+      {start:.085,end:.945,levels:[.375,.439,.461,.435,.372,.348,.361,.333,.284],phase:2.15,strength:.38},
     ];
     const trace = (levels,t) => {
       const index=t*(levels.length-1);
@@ -1162,32 +1186,32 @@ class LocalTreeEditor {
       const x=col/720;
       const curves=bands.map(({start,end,levels,phase,strength}) => {
         const t=clamp((x-start)/(end-start),0,1);
-        const fade=smooth(0,.19,t)*(1-smooth(.79,1,t));
+        const fade=smooth(0,.15,t)*(1-smooth(.85,1,t));
         const crest=trace(levels,t);
-        const folds=TAU*8.8*t+1.10*Math.sin(TAU*t+phase);
-        const height=.087+.026*Math.sin(TAU*.72*t+phase)+.020*Math.cos(TAU*2.3*t+phase);
-        const thickness=.013+.009*(.5+.5*Math.sin(TAU*1.45*t+phase));
-        const secondary=.030+.010*Math.sin(TAU*1.2*t+phase);
-        return [crest,fade*strength,height,thickness,folds,secondary];
+        const folds=TAU*15*t+1.55*Math.sin(TAU*2.2*t+phase);
+        const height=.082+.021*Math.sin(TAU*2.4*t+phase)+.015*Math.cos(TAU*4.1*t+phase);
+        const thickness=.009+.006*(.5+.5*Math.sin(TAU*2.1*t+phase));
+        const lean=22*Math.cos(TAU*1.3*t+phase);
+        const drape=.82+.18*Math.sin(TAU*3.5*t+phase);
+        return [crest,fade*strength*drape,height,thickness,folds,lean];
       });
       for (let row=0;row<720;row++) {
         const y=row/720;
         const tone=clamp(1-.18*(((x-.5)/.72)**2+((y*1080-400)/900)**2),.72,1)*light/100;
         let a=0,b=0,c=0;
-        if (glow) for (const [crest,weight,height,thickness,fold,secondary] of curves) {
+        if (glow) for (const [crest,weight,height,thickness,fold,lean] of curves) {
           if (!weight) continue;
           const d=y-crest;
-          const filament=.5+.5*Math.sin(fold+14*d);
-          const fine=.5+.5*Math.sin(fold*2.17+22*d);
-          const rayHeight=height*(.79+.40*filament);
-          const ray=Math.exp(-(((d+.034)/(d<-.034 ? rayHeight : .038))**2));
-          const folds=.40+.55*filament**1.38+.05*fine;
-          const rim=Math.exp(-(((d+.006)/thickness)**2));
-          const innerFold=Math.exp(-(((d+secondary)/(.013+thickness*.40))**2));
-          const upper=smooth(.025,.110,-d);
-          a+=weight*(.84*rim+.40*ray*folds);
-          b+=weight*(.16*rim+.44*innerFold+.80*ray*folds);
-          c+=weight*(.21*innerFold+.86*upper*ray*folds);
+          const filament=.5+.5*Math.sin(fold+lean*d+70*d*d);
+          const fine=.5+.5*Math.sin(2.31*fold+1.6*lean*d);
+          const rayHeight=height*(.76+.48*filament);
+          const ray=Math.exp(-(((d+.021)/(d<-.021 ? rayHeight : .030))**2));
+          const folds=.40+.44*filament**1.6+.16*fine;
+          const rim=Math.exp(-(((d+.003)/(thickness*(.85+.30*filament)))**2));
+          const upper=smooth(.017,.095,-d);
+          a+=weight*(.59*rim+.54*ray*folds*(1-.65*upper));
+          b+=weight*(.22*rim+.95*ray*folds);
+          c+=weight*1.14*upper*ray*folds;
         }
         const offset=(row*720+col)*4;
         const curtainBrightness=glow/(100*(1+.40*(a+b+c)));
@@ -1399,15 +1423,21 @@ class LocalTreeEditor {
       return this.angle;
     }
     ctx.drawImage(this.topper.foreground,0,720-this.topper.foreground.height);
-    ctx.fillStyle='rgba(233,245,255,.85)';
-    const count=Math.round(this.flakes.length*s.snow.Amount/200);
+    const count=Math.round(this.flakes.length*s.snow.Amount/300);
     for (let i=0;i<count;i++) {
       const flake=this.flakes[i];
       flake.y+=flake.speed*dt*s.snow.Speed/100;
       if (flake.y>730) flake.y=-20-i%110;
-      const radius=flake.size*s.snow.Size/100;
-      ctx.fillRect(flake.x+Math.sin(now/1100+i)*8,flake.y,radius,radius);
+      const radius=flake.size*s.snow.Size/200;
+      const x=flake.x+Math.sin(now/1100+i)*8;
+      ctx.globalAlpha=.85;
+      ctx.fillStyle='#e9f5ff';
+      ctx.beginPath();
+      ctx.arc(x,flake.y,radius,0,TAU);
+      ctx.fill();
+      if (i%17===0) this.snowGlint(x,flake.y,radius,now/(580+i%600)+i);
     }
+    ctx.globalAlpha=1;
     return this.angle;
   }
 }
